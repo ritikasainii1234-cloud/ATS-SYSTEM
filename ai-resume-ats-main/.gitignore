@@ -17,3 +17,7 @@ __pycache__/
 secrets.toml
 venv/
 .venv/
+.env
+venv/
+.streamlit/secrets.toml
+__pycache__/
