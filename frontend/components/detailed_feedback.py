@@ -8,16 +8,27 @@ from frontend.components._helpers import get_severity_style
 SEVERITY_ORDER = ["critical", "high", "medium", "low"]
 
 
+def _normalize_level(raw: Any) -> str:
+    """Backend 'Moderate' ko 'medium' banata hai; unknown level 'low' mein jata hai."""
+    level = (raw or "low").lower()
+    if level == "moderate":
+        level = "medium"
+    if level not in SEVERITY_ORDER:
+        level = "low"
+    return level
+
+
 def _group_by_severity(issues: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
     grouped: Dict[str, List[Dict[str, Any]]] = {level: [] for level in SEVERITY_ORDER}
     for issue in issues:
-        level = (issue.get("severity_level") or "low").lower()
-        grouped.setdefault(level, []).append(issue)
+        grouped[_normalize_level(issue.get("severity_level"))].append(issue)
     return grouped
 
 
 def _render_issue(issue: Dict[str, Any]) -> None:
-    icon, text_color, bg_color = get_severity_style(issue.get("severity_level"))
+    icon, text_color, bg_color = get_severity_style(
+        _normalize_level(issue.get("severity_level"))
+    )
     title = issue.get("issue_title", "Untitled issue")
     impact = issue.get("ats_impact", "")
     explanation = issue.get("explanation", "")

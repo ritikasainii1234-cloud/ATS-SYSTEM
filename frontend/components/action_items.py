@@ -6,12 +6,22 @@ import streamlit as st
 SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
+def _normalize_level(raw: Any) -> str:
+    """Backend 'Moderate' ko 'medium' banata hai; unknown level 'low' mein jata hai."""
+    level = (raw or "low").lower()
+    if level == "moderate":
+        level = "medium"
+    if level not in SEVERITY_RANK:
+        level = "low"
+    return level
+
+
 def _collect_action_items(analysis: Dict[str, Any]) -> List[Tuple[str, str, str]]:
     """Return list of (severity, source_title, action_text)."""
     items: List[Tuple[str, str, str]] = []
 
     for issue in analysis.get("detailed_feedback") or []:
-        level = (issue.get("severity_level") or "low").lower()
+        level = _normalize_level(issue.get("severity_level"))
         title = issue.get("issue_title", "")
         for action in issue.get("action_items") or []:
             items.append((level, title, action))
