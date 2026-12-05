@@ -6,7 +6,8 @@
 # After installing, download the spaCy model the backend uses at startup:
 #     python -m spacy download en_core_web_md
 #
-# WeasyPrint (used for PDF export) also needs system libraries on Linux:
+# WeasyPrint (used for PDF export) also needs system libraries:
+#     Windows: install MSYS2 + pango, then set WEASYPRINT_DLL_DIRECTORIES (see README)
 #     sudo dnf install -y cairo pango gdk-pixbuf2 libffi    # Fedora
 #     sudo apt install -y libcairo2 libpango-1.0-0 libpangoft2-1.0-0 libffi-dev  # Debian/Ubuntu
 
@@ -27,7 +28,6 @@ rapidfuzz>=3.6
 pdfplumber>=0.11
 PyPDF2>=3.0
 python-docx>=1.1
-python-magic>=0.4.27
 
 # ── Backend: PDF report generation ──
 jinja2>=3.1
