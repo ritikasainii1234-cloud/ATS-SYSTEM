@@ -1,198 +1,112 @@
 # ATS Resume Scorer
 
-An AI-powered web app that scores how well a resume matches a job description, the way an Applicant Tracking System (ATS) would, and tells you exactly what to fix.
+A web app that checks how well your resume matches a job description, the way an ATS (Applicant Tracking System) would, and tells you what to fix.
 
-Upload a resume (PDF / DOCX), optionally paste a job description, and get:
+I built this to understand why resumes get rejected before a human even reads them.
 
-- an **ATS score out of 100** with a breakdown by category,
-- **keyword and semantic match** against the job description, with the missing keywords listed,
-- **skill validation**: which skills on your resume are actually backed up by your projects and experience,
-- **detailed, prioritised feedback** on formatting, content and ATS compatibility,
-- a downloadable **PDF report**, and a **history** of past analyses saved to your account.
+## What it does
 
-Built with **FastAPI + Streamlit**, using **spaCy** and **Sentence Transformers** for NLP and the **Groq API** (open-weight LLM) for structured resume / JD parsing.
-
----
-
-## How it works
-
-```
-Resume (PDF/DOCX) ──► text extraction ──► Groq LLM parses it into structured JSON
-                                           (skills, experience, projects, education ...)
-                                                      │
-Job description (optional) ──► Groq parses it ────────┤
-                                                      ▼
-            rule-based scoring + spaCy + Sentence-Transformer embeddings
-                                                      │
-                                                      ▼
-        ATS score · component scores · missing keywords · feedback · PDF report
-```
-
-### Score breakdown (out of 100)
-
-| Component          | Max points |
-|--------------------|-----------:|
-| Keywords           | 25 |
-| Content quality    | 25 |
-| Formatting         | 20 |
-| Skill validation   | 15 |
-| ATS compatibility  | 15 |
-
-When a job description is provided, the JD match combines **keyword overlap (60%)** and **semantic similarity (40%)**. Weights live in `backend/core/config.py`.
-
----
+- Upload your resume (PDF or DOCX) and paste a job description (optional)
+- Get an ATS score out of 100
+- See a score breakdown: keywords, content, formatting, skill validation and ATS compatibility
+- See which keywords from the job description are missing in your resume
+- Get feedback on what to improve
+- Download the report as a PDF
+- Past analyses are saved in your account (history)
 
 ## Tech stack
 
-| Layer | Technology |
-|-------|-----------|
-| Frontend | Streamlit |
-| Backend | FastAPI, Uvicorn |
-| NLP | spaCy (`en_core_web_md`), Sentence Transformers (`all-MiniLM-L6-v2`), RapidFuzz |
-| LLM | Groq API (default model: `openai/gpt-oss-120b`, configurable) |
-| Auth + DB | Supabase (email/password and Google OAuth) |
-| File parsing | pdfplumber, PyPDF2, python-docx |
-| PDF reports | Jinja2 + WeasyPrint |
+- **Frontend:** Streamlit
+- **Backend:** FastAPI
+- **NLP:** spaCy, Sentence Transformers
+- **LLM:** Groq API (to read the resume and job description into structured data)
+- **Login + database:** Supabase
+- **PDF report:** Jinja2 + WeasyPrint
 
----
+## How the score is calculated
+
+| Part | Points |
+|------|--------|
+| Keywords | 25 |
+| Content | 25 |
+| Formatting | 20 |
+| Skill validation | 15 |
+| ATS compatibility | 15 |
+
+When a job description is given, the match is 60% keyword match and 40% meaning-based (semantic) match.
 
 ## Project structure
 
 ```
-ai-resume-ats/
-├── backend/
-│   ├── main.py               FastAPI app + model loading at startup
-│   ├── api/                  routes.py (endpoints), auth.py (Supabase JWT check)
-│   ├── core/config.py        settings, score weights, limits
-│   ├── database/             Supabase REST client (history)
-│   ├── models/schemas.py     Pydantic request/response models
-│   ├── services/             parsing, scoring, JD matching, feedback, PDF export
-│   ├── templates/            HTML templates for the PDF report
-│   └── utils/                helpers, matching utilities
-├── frontend/
-│   ├── streamlit_app.py      Streamlit entry point
-│   ├── views/                pages (landing, scorer, history, resources)
-│   ├── components/           dashboard, feedback, JD comparison widgets
-│   └── services/             API client + Supabase auth client
-├── test_pipeline.py          run the analysis directly, no server/login (debugging)
-└── requirements.txt
+backend/     FastAPI app, scoring logic, API routes
+frontend/    Streamlit app (pages and components)
+requirements.txt
 ```
 
----
+## How to run
 
-## Setup
-
-### 1. Clone and create a virtual environment
+**1. Clone and set up**
 
 ```bash
-git clone <repo-url>
-cd ai-resume-ats
+git clone <your-repo-url>
+cd <repo-folder>
 python -m venv venv
-source venv/bin/activate          # Windows: venv\Scripts\activate
-```
-
-### 2. Install dependencies
-
-```bash
+venv\Scripts\activate          # Mac/Linux: source venv/bin/activate
 pip install -r requirements.txt
 python -m spacy download en_core_web_md
 ```
 
-### 3. Install WeasyPrint's system libraries (needed for PDF export)
+**2. Add your keys**
 
-**Windows** (WeasyPrint needs GTK/Pango DLLs, which Windows doesn't ship):
+Create a `.env` file in the main folder:
 
-```powershell
-winget install MSYS2.MSYS2
+```
+GROQ_API_KEY=your_groq_key
+SUPABASE_URL=your_supabase_url
+SUPABASE_KEY=your_supabase_service_key
+SUPABASE_ANON_KEY=your_supabase_anon_key
+SUPABASE_JWT_SECRET=your_supabase_jwt_secret
+```
+
+Don't upload this file to GitHub.
+
+**3. PDF export on Windows**
+
+WeasyPrint needs some extra libraries on Windows. Install MSYS2 and then:
+
+```
 C:\msys64\usr\bin\bash.exe -lc "pacman -S --noconfirm mingw-w64-x86_64-pango"
 setx WEASYPRINT_DLL_DIRECTORIES "C:\msys64\mingw64\bin"
 ```
 
-Open a **new** terminal afterwards and check: `python -c "import weasyprint; print(weasyprint.__version__)"`.
+Open a new terminal after this. On Linux this is not needed if you install `libpango` and `libcairo`.
 
-**Debian / Ubuntu**
-
-```bash
-sudo apt install -y libcairo2 libpango-1.0-0 libpangoft2-1.0-0 libffi-dev
-```
-
-**Fedora**
-
-```bash
-sudo dnf install -y cairo pango gdk-pixbuf2 libffi
-```
-
-### 4. Configure environment variables
-
-Create a `.env` file in the project root (it is git-ignored, never commit it):
-
-```env
-GROQ_API_KEY=your_groq_key
-# optional: override the Groq model (default: openai/gpt-oss-120b)
-# GROQ_MODEL=openai/gpt-oss-120b
-
-SUPABASE_URL=https://xxxx.supabase.co
-SUPABASE_KEY=service_role_key          # backend: DB writes
-SUPABASE_ANON_KEY=anon_public_key      # frontend: auth
-SUPABASE_JWT_SECRET=jwt_secret         # backend: verify access tokens
-```
-
-- **Groq key:** [console.groq.com](https://console.groq.com)
-- **Supabase keys:** Project Settings → API. Create an `analyses` table for the history feature (columns: `id`, `user_id`, `filename`, `ats_score`, `keyword_match`, `missing_keywords`, `created_at`, `analysis_result` as JSON).
-- **Google sign-in (optional):** enable the Google provider in the Supabase dashboard.
-
-The frontend reads these from the environment first, then falls back to `frontend/.streamlit/secrets.toml`. Without a `secrets.toml` it talks to the backend at `http://localhost:8000`.
-
-### 5. Run it
-
-Backend (project root, terminal 1):
+**4. Start the backend**
 
 ```bash
 uvicorn backend.main:app --host 0.0.0.0 --port 8000
 ```
 
-Wait for `Application startup complete.`. The first start takes 20-60 s while the models load.
-
-Frontend (project root, terminal 2):
+**5. Start the frontend** (new terminal)
 
 ```bash
 streamlit run frontend/streamlit_app.py
 ```
 
-- App: http://localhost:8501
-- API docs (Swagger): http://localhost:8000/docs
-- Health check: http://localhost:8000/api/v1/health
+Open http://localhost:8501
 
----
+API docs are at http://localhost:8000/docs
 
-## API
+## Problems I ran into
 
-| Method | Endpoint | Purpose |
-|--------|----------|---------|
-| GET | `/api/v1/health` | server + model status |
-| POST | `/api/v1/analyze-resume` | analyse a resume (multipart: `resume`, optional `job_description`) |
-| POST | `/api/v1/generate-pdf` | build the PDF report from an analysis |
-| GET | `/api/v1/history` | list saved analyses |
-| GET | `/api/v1/history/{id}/pdf` | PDF for a saved analysis |
-| DELETE | `/api/v1/history/{id}` | delete a saved analysis |
+- A stray line of text in one Python file crashed the whole analysis with a syntax error.
+- The Groq model I started with (`llama-3.3-70b-versatile`) was shut down, so I moved to `openai/gpt-oss-120b`.
+- `python-magic` crashed Python on Windows, so I detect the file type from the file's first bytes instead.
+- WeasyPrint couldn't load on Windows until I installed the GTK libraries.
 
-All endpoints except health require a Supabase access token (`Authorization: Bearer <token>`).
+## Future work
 
-Limits: resume files up to **5 MB** (PDF, DOCX); the first 5,000 characters of the resume and JD are used for semantic matching.
-
----
-
-## Troubleshooting
-
-| Symptom | Cause / fix |
-|---------|-------------|
-| "The backend took too long to respond" and nothing in the terminal | Python crashed hard or hung. Run `python test_pipeline.py <resume.pdf>` to see which step stops. |
-| `Analysis pipeline failed: invalid syntax (...)` | A stray line in a `.py` file. Check the file named in the error, then save it and restart the backend. |
-| Groq `404 model_not_found` | The configured model was retired by Groq. Set `GROQ_MODEL` in `.env` to a current model (see Groq's deprecations page). |
-| `GROQ_API_KEY environment variable not set` | `.env` is missing or not in the project root. |
-| PDF export returns 500 / `cannot load library 'libgobject-2.0-0'` | WeasyPrint's GTK libraries are missing, see Setup step 3. |
-| Analysis feels slow | First request warms up models; each analysis makes 1-2 Groq calls (a few seconds each). |
-| Resume saved but not shown in history | The Supabase `analyses` table or keys are not set up. |
-
----
+- Support more resume formats and scanned PDFs (OCR)
+- Resume rewriting suggestions
+- Deploy online
 
