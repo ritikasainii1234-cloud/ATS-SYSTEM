@@ -1,7 +1,8 @@
 import logging
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
 
 from backend.api.auth import get_current_user
 from backend.models.schemas import AnalysisResponse, ComponentScores, JDComparison, SkillValidationDetails
@@ -20,9 +21,18 @@ def _clean(text: str) -> str:
         text = text.lstrip(prefix)
     return text.strip()
 
+async def _save_history(user_id: str, filename: str, result: dict) -> None:
+    try:
+        from backend.database.supabase_db import save_analysis
+        await save_analysis(user_id, filename, result)
+    except Exception as exc:
+        logger.warning(f'History save failed (non-blocking): {exc}')
+
+
 @router.post('/analyze-resume', response_model=AnalysisResponse)
 async def analyze_resume(
     request: Request,
+    background_tasks: BackgroundTasks,
     resume: UploadFile = File(..., description='Resume file — PDF or DOCX, max 5 MB'),
     job_description: str = Form('', description='Job description text (optional)'),
     user_id: str = Depends(get_current_user),
@@ -44,7 +54,7 @@ async def analyze_resume(
             parse_resume_file,
         )
 
-        resume_text, _metadata = parse_resume_file(file_bytes, filename)
+        resume_text, _metadata = await run_in_threadpool(parse_resume_file, file_bytes, filename)
         logger.info(f"Parsed '{filename}': {len(resume_text)} chars extracted")
 
     except Exception as exc:
@@ -58,11 +68,14 @@ async def analyze_resume(
     try:
         from backend.services.resume_analyzer import analyze_full_resume
         
-        result = analyze_full_resume(
+        # Heavy sync work (Groq, embeddings) -> run in a worker thread so it
+        # doesn't freeze the whole server (including /health) while it runs.
+        result = await run_in_threadpool(
+            analyze_full_resume,
             resume_text=resume_text,
             nlp=nlp,
             embedder=embedder,
-            job_description=job_description
+            job_description=job_description,
         )
     except Exception as exc:
         logger.error(f'Full analysis pipeline failed: {exc}')
@@ -113,11 +126,8 @@ async def analyze_resume(
     )
 
 
-    try:
-        from backend.database.supabase_db import save_analysis
-        await save_analysis(user_id, filename, result)
-    except Exception as exc:
-        logger.warning(f'History save failed (non-blocking): {exc}')
+    # Save history after the response is sent, so the user doesn't wait on Supabase
+    background_tasks.add_task(_save_history, user_id, filename, result)
 
     return response
 

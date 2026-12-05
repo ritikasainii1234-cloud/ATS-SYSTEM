@@ -8,7 +8,8 @@ from groq import Groq
 logger=logging.getLogger('ats_resume_scorer')
 
 
-GROQ_MODEL='llama-3.3-70b-versatile'
+# llama-3.3-70b-versatile was shut down by Groq (Aug 2026). Override with GROQ_MODEL in .env if needed.
+GROQ_MODEL=os.getenv('GROQ_MODEL', 'openai/gpt-oss-120b')
 
 _client=None
 
@@ -19,7 +20,7 @@ def _get_client()->Groq:
 
         if not api_key:
             raise ValueError("GROQ_API_KEY environment variable not set")
-        _client=Groq(api_key=api_key)
+        _client=Groq(api_key=api_key, timeout=45.0, max_retries=1)
     return _client
 
 RESUME_SYSTEM_PROMPT = (
@@ -84,7 +85,10 @@ def _call_groq(client:Groq, system_prompt:str, user_prompt:str)->str:
             {'role': 'user', 'content': user_prompt}
         ],
         temperature=0.0,
-        max_tokens=4096
+        max_tokens=8192,
+        # gpt-oss models are reasoning models: keep reasoning short so it doesn't
+        # eat the token budget and truncate the JSON answer.
+        extra_body={'reasoning_effort': 'low'} if 'gpt-oss' in GROQ_MODEL else None,
     )
 
     return response.choices[0].message.content.strip()
@@ -115,9 +119,9 @@ def parse_resume(raw_text: str)->Dict:
     raw_response=_call_groq(client, RESUME_SYSTEM_PROMPT, prompt)
     result=_try_parse_json(raw_response)
 
-    if result is None:
+    if result is not None:
         return _validate_resume_result(result)
-    
+
 
     logger.warning("Groq resume parse: first attempt returned invalid JSON, retrying...")
     strict_prompt = (
@@ -257,5 +261,3 @@ def _validate_resume_result(result: dict) -> dict:
         proj.setdefault("technologies", [])
 
     return result
-
-

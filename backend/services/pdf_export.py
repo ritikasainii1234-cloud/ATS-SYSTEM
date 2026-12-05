@@ -1,17 +1,23 @@
 import io
 import logging
 
+WEASYPRINT_ERROR = ''
 try:
     from weasyprint import HTML, CSS
     WEASYPRINT_INSTALLED = True
-except ImportError:
+except (ImportError, OSError) as _exc:
+    # OSError happens on Windows when the GTK/Pango DLLs WeasyPrint needs are missing.
     WEASYPRINT_INSTALLED = False
+    WEASYPRINT_ERROR = str(_exc)
 
 logger = logging.getLogger('ats_resume_scorer')
 
 def generate_combined_pdf(html_docs: dict[str, str]) -> bytes:
     if not WEASYPRINT_INSTALLED:
-        raise ImportError("WeasyPrint is not installed. PDF generation unavailable.")
+        raise RuntimeError(
+            "PDF generation unavailable: WeasyPrint could not load. "
+            "On Windows install the GTK3 runtime (see README). Details: " + WEASYPRINT_ERROR
+        )
         
     documents = []
     

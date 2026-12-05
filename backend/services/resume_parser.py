@@ -1,5 +1,5 @@
 import io
-import magic
+import zipfile
 from typing import Tuple, Optional
 
 import pdfplumber
@@ -26,6 +26,28 @@ class FileValidationError(Exception):
     pass
 
 
+def _detect_mime_type(file_data: bytes) -> str:
+    """Detect file type from its leading bytes (no native libmagic needed).
+
+    python-magic's DLL crashes on some Windows setups (access violation), so
+    we sniff the signature ourselves.
+    """
+    head = file_data[:1024]
+    if b'%PDF-' in head:
+        return 'application/pdf'
+    if file_data[:4] == b'PK\x03\x04':
+        try:
+            with zipfile.ZipFile(io.BytesIO(file_data)) as zf:
+                if 'word/document.xml' in zf.namelist():
+                    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        except zipfile.BadZipFile:
+            pass
+        return 'application/zip'
+    if file_data[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1':
+        return 'application/msword'
+    return 'application/octet-stream'
+
+
 def validate_file(file_data: bytes, filename: str) -> Tuple[bool, str, Optional[str]]:
     file_size_bytes = len(file_data)
 
@@ -42,7 +64,7 @@ def validate_file(file_data: bytes, filename: str) -> Tuple[bool, str, Optional[
         ), None
 
     try:
-        mime_type = magic.from_buffer(file_data, mime=True)
+        mime_type = _detect_mime_type(file_data)
     except Exception as e:
         return False, f'Error determining the file type: {e}', None
 
